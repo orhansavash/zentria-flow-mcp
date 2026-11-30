@@ -12,6 +12,7 @@ export const DISCLAIMER =
   'are not in any total. Confirm classification and rates with a licensed customs broker before entry.';
 export const MAX_ORIGINS = 6;
 export const COMPARE_GAP_MS = 2000;
+export const MAX_CHANGES = 25;
 
 const TRANSPORT_MODES = ['sea', 'air', 'express', 'rail', 'truck', 'road', 'multimodal'];
 
@@ -380,6 +381,79 @@ export const TOOLS = [
       }
       out.push(...footer(ctx.now, ''));
       return { text: out.join('\n'), structured: { checked_on: today(ctx.now), disclaimer: DISCLAIMER, query, results } };
+    },
+  },
+  {
+    name: 'us_tariff_changes',
+    title: 'Upcoming US tariff changes',
+    description:
+      'Dated US tariff changes from the Zentria Flow tariff calendar: what changes on which date, for which ' +
+      'products and origins, with example HTS lines priced before and after (total duty, percent). Covers the ' +
+      'last 30 days and up to 12 months ahead. Use it for questions such as "what US tariffs change in January" ' +
+      'or "is anything changing for goods from Vietnam"; then use us_tariff_check for an exact line. Planning ' +
+      'estimate, not a customs ruling.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        months: { type: 'integer', description: 'How many months ahead of today to cover, 1 to 12. Default: 6.', minimum: 1, maximum: 12 },
+        origin: { type: 'string', description: 'Optional 2-letter ISO country code, e.g. "VN": only changes that apply to goods from that country (or from every country).', pattern: '^[A-Za-z]{2}$' },
+        query: { type: 'string', description: 'Optional product words, e.g. "solar" or "furniture": only changes that mention them.', minLength: 2, maxLength: 60 },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+    annotations: { title: 'Upcoming US tariff changes', ...READ_ONLY },
+    async run(args, ctx) {
+      onlyKeys(args, ['months', 'origin', 'query']);
+      const months = args.months ?? 6;
+      if (!Number.isInteger(months) || months < 1 || months > 12) throw new InputError('months must be a whole number from 1 to 12.');
+      const origin = args.origin === undefined ? '' : cleanIso2(args.origin, 'origin');
+      let words = [];
+      if (args.query !== undefined) {
+        if (typeof args.query !== 'string') throw new InputError('query must be a string.');
+        const q = args.query.replace(/\s+/g, ' ').trim();
+        if (q.length < 2 || q.length > 60) throw new InputError('query needs 2 to 60 characters.');
+        words = q.toLowerCase().split(' ');
+      }
+      const cal = await request(ctx, { path: '/api/public-tools/tariff-calendar', query: { months: String(months) } });
+      if (!cal || cal.ok !== true) throw new InputError('Zentria Flow could not read the tariff calendar.');
+      const originsOf = (e) => (Array.isArray(e.scope?.origins) ? e.scope.origins.filter((o) => typeof o === 'string').map((o) => o.toUpperCase()) : []);
+      const textOf = (e) => [str(e.program), str(e.what_changes), str(e.scope?.products), str(e.scope?.origins_text),
+        ...(Array.isArray(e.examples) ? e.examples.flatMap((x) => [str(x?.product), str(x?.hts)]) : [])].join(' ').toLowerCase();
+      let events = (Array.isArray(cal.events) ? cal.events : []).filter((e) => e && str(e.date));
+      if (origin) events = events.filter((e) => !originsOf(e).length || originsOf(e).includes(origin));
+      if (words.length) events = events.filter((e) => words.every((w) => textOf(e).includes(w)));
+      const shown = events.slice(0, MAX_CHANGES);
+      let head = `US tariff changes from ${str(cal.from)} to ${str(cal.to)}`;
+      if (origin) head += `, goods from ${origin}`;
+      if (words.length) head += `, matching "${words.join(' ')}"`;
+      const out = [`${head}:`];
+      const changes = [];
+      for (const e of shown) {
+        const status = e.status === 'in_force' ? 'in force' : 'scheduled';
+        const originsText = str(e.scope?.origins_text);
+        out.push(`- ${str(e.date)} (${status}), ${str(e.program)}: ${str(e.what_changes)}${originsText ? ` Origins: ${originsText}` : ''}`);
+        const examples = [];
+        for (const x of (Array.isArray(e.examples) ? e.examples : []).slice(0, 3)) {
+          if (!x || typeof x !== 'object') continue;
+          const ex = { hts: str(x.hts), origin: str(x.origin), product: str(x.product),
+            total_before_pct: isNum(x.total_before) ? x.total_before : null, total_after_pct: isNum(x.total_after) ? x.total_after : null };
+          examples.push(ex);
+          out.push(`  e.g. ${ex.product || ex.hts} (HTS ${ex.hts}, ${ex.origin}): total ${pct(ex.total_before_pct)} -> ${pct(ex.total_after_pct)}`);
+        }
+        if (str(e.legal_reference)) out.push(`  Legal reference: ${str(e.legal_reference)}`);
+        changes.push({ date: str(e.date), status: e.status, program: str(e.program), what_changes: str(e.what_changes),
+          origins: originsOf(e), legal_reference: str(e.legal_reference), examples });
+      }
+      if (!shown.length) out.push('No dated change matched in this window. Try more months, another origin or no filter.');
+      if (events.length > shown.length) out.push(`Showing the first ${shown.length} of ${events.length} changes; narrow with origin or query.`);
+      out.push('Call us_tariff_check with an HTS code and origin for the exact layers on a given line and date.');
+      out.push(...footer(ctx.now, cal.source));
+      return {
+        text: out.join('\n'),
+        structured: { checked_on: today(ctx.now), disclaimer: DISCLAIMER, from: str(cal.from), to: str(cal.to),
+          total_matching: events.length, changes },
+      };
     },
   },
   {

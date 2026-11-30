@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.orhansavash/zentria-flow-mcp",
   "title": "Zentria Flow",
-  "description": "US tariff layers by HTS code and origin, origin comparison, HTSUS search and landed cost.",
-  "version": "0.3.2",
+  "description": "US duty by HTS code and origin, origin comparison, HTSUS search, tariff changes ahead, landed cost.",
+  "version": "0.4.0",
   "websiteUrl": "https://zentriaflow.com/developers",
   "icons": [
     {
@@ -34,7 +34,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/orhansavash/zentria-flow-mcp:0.3.2",
+      "identifier": "ghcr.io/orhansavash/zentria-flow-mcp:0.4.0",
       "transport": {
         "type": "stdio"
       },

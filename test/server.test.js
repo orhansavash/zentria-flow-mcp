@@ -96,10 +96,10 @@ test('notifications get no answer; ping, unknown methods and bad messages get th
 
 // ── tool schemas ─────────────────────────────────────────────────────────────
 
-test('tools/list: four tools with valid input schemas and no handler leaked', async () => {
+test('tools/list: five tools with valid input schemas and no handler leaked', async () => {
   const { rpc } = harness(tshirts);
   const { tools } = (await rpc('tools/list')).result;
-  assert.deepEqual(tools.map((t) => t.name), ['us_tariff_check', 'compare_origins', 'hts_search', 'landed_cost']);
+  assert.deepEqual(tools.map((t) => t.name), ['us_tariff_check', 'compare_origins', 'hts_search', 'us_tariff_changes', 'landed_cost']);
   for (const tool of tools) {
     assert.match(tool.name, /^[a-z_]{3,40}$/);
     assert.ok(tool.description.length > 60 && tool.description.length < 700, tool.name);
@@ -462,7 +462,7 @@ test('ZENTRIA_API_BASE: https only, except a local development host', () => {
 
 test('package.json, server.json and the server agree', () => {
   assert.equal(PKG.name, 'zentria-flow-mcp');
-  assert.equal(PKG.version, '0.3.2');
+  assert.equal(PKG.version, '0.4.0');
   assert.equal(PKG.private, false);
   assert.equal(PKG.license, 'MIT');
   assert.equal(PKG.type, 'module');
@@ -516,9 +516,9 @@ test('stdio: the binary answers one JSON line per request and writes logs to std
   const answers = out.trim().split('\n').map((l) => JSON.parse(l)).sort((a, b) => a.id - b.id);
   assert.deepEqual(answers.map((a) => a.id), [1, 2, 3]);
   assert.equal(answers[0].result.serverInfo.version, PKG.version);
-  assert.equal(answers[1].result.tools.length, 4);
+  assert.equal(answers[1].result.tools.length, 5);
   assert.equal(answers[2].result.isError, true);
-  assert.match(err, /zentria-flow-mcp 0.3.2 ready \(stdio\), API https:\/\/zentriaflow\.com/);
+  assert.match(err, /zentria-flow-mcp 0.4.0 ready \(stdio\), API https:\/\/zentriaflow\.com/);
   assert.equal((out + err).includes(KEY), false);
 });
 
@@ -532,4 +532,45 @@ test('stdio: --version and a bad ZENTRIA_API_BASE', async () => {
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /must be an https URL/);
   assert.equal(bad.stdout, '');
+});
+
+
+// ── us_tariff_changes (0.4.0) ────────────────────────────────────────────────
+
+const CALENDAR = {
+  ok: true, from: '2026-10-15', to: '2027-05-14', source: 'Zentria Flow tariff calendar',
+  events: [
+    { date: '2026-12-04', status: 'scheduled', program: 'Section 232 solar', what_changes: 'Solar modules pay an additional 15% Section 232 duty.',
+      scope: { products: 'Solar cells and modules', origins: [], origins_text: 'All origins.' }, legal_reference: 'Proclamation 11052',
+      examples: [{ hts: '8541.43.00.10', origin: 'CN', product: 'Solar modules', total_before: 62.5, total_after: 77.5 }] },
+    { date: '2027-01-01', status: 'scheduled', program: 'Section 232 wood products', what_changes: 'Upholstered furniture rises from 25% to 30%.',
+      scope: { products: 'Upholstered wooden furniture', origins: ['VN', 'CN'], origins_text: 'Vietnam, China.' }, legal_reference: 'Proclamation 11000',
+      examples: [{ hts: '9401.61.40', origin: 'VN', product: 'Upholstered seats', total_before: 25, total_after: 30 }] },
+    { date: '2027-01-10', status: 'scheduled', program: 'Section 301 China', what_changes: 'List 4A rates rise.',
+      scope: { products: 'Various', origins: ['CN'], origins_text: 'China.' }, legal_reference: 'FR 1', examples: [] },
+  ],
+};
+const calendarRoute = (url) => (url.pathname === '/api/public-tools/tariff-calendar' ? reply(200, CALENDAR) : reply(404, {}));
+
+test('us_tariff_changes: dated changes with the engine numbers, from the calendar endpoint', async () => {
+  const { call, calls } = harness(calendarRoute);
+  const r = await call('us_tariff_changes', {});
+  assert.equal(r.isError, undefined);
+  assert.equal(calls[0].url.searchParams.get('months'), '6');
+  const text = r.content[0].text;
+  assert.match(text, /2026-12-04 \(scheduled\), Section 232 solar/);
+  assert.match(text, /62\.5% -> 77\.5%/);
+  assert.match(text, /Planning estimate/);
+  assert.equal(r.structuredContent.total_matching, 3);
+});
+
+test('us_tariff_changes: origin keeps all-origin changes, words filter, bad input', async () => {
+  const { call } = harness(calendarRoute);
+  const vn = await call('us_tariff_changes', { origin: 'vn', months: 3 });
+  assert.deepEqual(vn.structuredContent.changes.map((c) => c.date), ['2026-12-04', '2027-01-01']);
+  const furniture = await call('us_tariff_changes', { query: 'Furniture' });
+  assert.deepEqual(furniture.structuredContent.changes.map((c) => c.program), ['Section 232 wood products']);
+  for (const bad of [{ months: 0 }, { months: 13 }, { origin: 'Vietnam' }, { query: 'x' }, { extra: 1 }]) {
+    assert.equal((await call('us_tariff_changes', bad)).isError, true, JSON.stringify(bad));
+  }
 });

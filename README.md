@@ -25,6 +25,7 @@ Results are planning estimates, not customs rulings. Zentria Flow is software, n
 | `us_tariff_check` | Every US tariff layer for one HTS code from one origin: MFN duty, China Section 301, the forced-labor Section 301 tariff, Section 232 and Section 338 on Canada, the total, exemptions, USMCA and CAFTA-DR cases, and dated changes ahead. Optional `as_of` entry date (today to 12 months ahead). Optional `quantity` + `value` to price a specific or compound duty exactly. | No |
 | `compare_origins` | The same check for 2 to 6 origins, lowest total first. One call per origin, 2 seconds apart. | No |
 | `hts_search` | Finds 8-digit HTSUS lines by product words or the start of a code. | No |
+| `us_tariff_changes` | Dated US tariff changes from the last 30 days to 12 months ahead, filterable by origin and product words, with example lines priced before and after. | No |
 | `landed_cost` | Full landed cost of a shipment: product value, freight, insurance, duty layers, VAT/GST and fees, for 70+ countries. | Yes: `ZENTRIA_API_KEY` |
 
 Example (`us_tariff_check`, HTS 6109.10.00 from China, engine answer of 14 Nov 2026; rates change, so run it again for today's):
@@ -129,7 +130,7 @@ docker run -i --rm zentria-flow-mcp
 
 Add `-e ZENTRIA_API_KEY=your_key` to use `landed_cost`. MCP clients that start servers with Docker use `"command": "docker", "args": ["run", "-i", "--rm", "zentria-flow-mcp"]`.
 
-Each release is also published as a ready-made image, so the build step can be skipped: `docker run -i --rm ghcr.io/orhansavash/zentria-flow-mcp:0.3.2`.
+Each release is also published as a ready-made image, so the build step can be skipped: `docker run -i --rm ghcr.io/orhansavash/zentria-flow-mcp:0.4.0`.
 
 ### Local-model clients and other MCP clients
 

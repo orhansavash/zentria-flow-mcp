@@ -5,7 +5,7 @@
 // error message.
 
 export const DEFAULT_BASE_URL = 'https://zentriaflow.com';
-export const USER_AGENT = 'zentria-flow-mcp/0.3.2';
+export const USER_AGENT = 'zentria-flow-mcp/0.4.0';
 const TIMEOUT_MS = 20_000;
 const MAX_BODY_CHARS = 2_000_000;
 

@@ -5,11 +5,12 @@
 
 import { callTool, listTools } from './tools.js';
 
-export const SERVER_INFO = { name: 'zentria-flow-mcp', title: 'Zentria Flow', version: '0.3.2' };
+export const SERVER_INFO = { name: 'zentria-flow-mcp', title: 'Zentria Flow', version: '0.4.0' };
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 export const INSTRUCTIONS =
   'US tariff and landed-cost data from the Zentria Flow engine (zentriaflow.com). Use hts_search to find a ' +
-  'tariff line, us_tariff_check for the duty layers of one origin, compare_origins for several origins. ' +
+  'tariff line, us_tariff_check for the duty layers of one origin, compare_origins for several origins, ' +
+  'us_tariff_changes for dated changes ahead. ' +
   'Quote rates only from tool results, give the date they were checked, and say they are planning estimates, ' +
   'not customs rulings.';
 
